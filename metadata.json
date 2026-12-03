@@ -1,0 +1,6 @@
+{
+  "name": "Keyweave",
+  "description": "Blind touch-typing trainer with per-key and bigram transition telemetry and adaptive weird-sentence drills.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

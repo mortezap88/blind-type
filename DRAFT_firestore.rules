@@ -1,0 +1,216 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function parentUserExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isValidSettings(settings) {
+      return settings is map
+        && settings.keys().hasAll(['generatorMode', 'drillLength', 'errorMode', 'soundEnabled', 'theme', 'includePunctuation'])
+        && settings.keys().hasOnly(['generatorMode', 'drillLength', 'errorMode', 'soundEnabled', 'theme', 'includePunctuation'])
+        && settings.generatorMode is string && settings.generatorMode.size() >= 1 && settings.generatorMode.size() <= 32
+        && settings.drillLength is string && settings.drillLength.size() >= 1 && settings.drillLength.size() <= 20
+        && settings.errorMode is string && settings.errorMode.size() >= 1 && settings.errorMode.size() <= 20
+        && settings.soundEnabled is bool
+        && settings.theme is string && settings.theme.size() >= 1 && settings.theme.size() <= 16
+        && settings.includePunctuation is bool;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'photoURL',
+          'totalCharsTyped', 'totalErrors', 'totalSessions', 'bestWpm',
+          'settings', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'photoURL',
+          'totalCharsTyped', 'totalErrors', 'totalSessions', 'bestWpm',
+          'settings', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && isValidId(data.uid) && data.uid == userId && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && data.totalCharsTyped is int && data.totalCharsTyped >= 0 && data.totalCharsTyped <= 100000000
+        && data.totalErrors is int && data.totalErrors >= 0 && data.totalErrors <= 100000000
+        && data.totalSessions is int && data.totalSessions >= 0 && data.totalSessions <= 10000000
+        && (data.bestWpm is int || data.bestWpm is float) && data.bestWpm >= 0 && data.bestWpm <= 500
+        && isValidSettings(data.settings)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidKeyTelemetry(data, userId) {
+      return data.keys().hasAll(['uid', 'records', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'records', 'createdAt', 'updatedAt'])
+        && data.uid is string && isValidId(data.uid) && data.uid == userId && data.uid == request.auth.uid
+        && data.records is map && data.records.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransitionTelemetry(data, userId) {
+      return data.keys().hasAll(['uid', 'records', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'records', 'createdAt', 'updatedAt'])
+        && data.uid is string && isValidId(data.uid) && data.uid == userId && data.uid == request.auth.uid
+        && data.records is map && data.records.size() <= 2500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStringList(arr, maxLen, maxItemLen) {
+      return arr is list
+        && arr.size() <= maxLen
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= maxItemLen));
+    }
+
+    function isValidDrillSession(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'text', 'wpm', 'rawWpm', 'accuracy', 'durationMs',
+          'charCount', 'errorCount', 'mode', 'targetKeys', 'targetTransitions', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'text', 'wpm', 'rawWpm', 'accuracy', 'durationMs',
+          'charCount', 'errorCount', 'mode', 'targetKeys', 'targetTransitions', 'createdAt'
+        ])
+        && data.uid is string && isValidId(data.uid) && data.uid == userId && data.uid == request.auth.uid
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 1000
+        && (data.wpm is int || data.wpm is float) && data.wpm >= 0 && data.wpm <= 500
+        && (data.rawWpm is int || data.rawWpm is float) && data.rawWpm >= 0 && data.rawWpm <= 500
+        && (data.accuracy is int || data.accuracy is float) && data.accuracy >= 0 && data.accuracy <= 100
+        && data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 86400000
+        && data.charCount is int && data.charCount >= 1 && data.charCount <= 1000
+        && data.errorCount is int && data.errorCount >= 0 && data.errorCount <= 10000
+        && data.mode is string && data.mode.size() >= 1 && data.mode.size() <= 40
+        && isValidStringList(data.targetKeys, 20, 16)
+        && isValidStringList(data.targetTransitions, 20, 16)
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'totalCharsTyped', 'totalErrors', 'totalSessions', 'bestWpm', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'settings', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'photoURL', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'totalCharsTyped', 'totalErrors', 'totalSessions', 'bestWpm', 'settings', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /telemetry/keys {
+        allow get: if isValidId(userId) && isOwner(userId);
+        allow list: if false;
+
+        allow create: if isValidId(userId)
+          && isOwner(userId)
+          && isValidKeyTelemetry(incoming(), userId)
+          && parentUserExists(userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId)
+          && isOwner(userId)
+          && isValidKeyTelemetry(incoming(), userId)
+          && parentUserExists(userId)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['records', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isOwner(userId);
+      }
+
+      match /telemetry/transitions {
+        allow get: if isValidId(userId) && isOwner(userId);
+        allow list: if false;
+
+        allow create: if isValidId(userId)
+          && isOwner(userId)
+          && isValidTransitionTelemetry(incoming(), userId)
+          && parentUserExists(userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId)
+          && isOwner(userId)
+          && isValidTransitionTelemetry(incoming(), userId)
+          && parentUserExists(userId)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['records', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isOwner(userId);
+      }
+
+      match /sessions/{sessionId} {
+        allow get: if isValidId(userId) && isValidId(sessionId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.uid == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidId(sessionId)
+          && isOwner(userId)
+          && isValidDrillSession(incoming(), userId)
+          && parentUserExists(userId)
+          && incoming().createdAt == request.time;
+
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(sessionId) && isOwner(userId);
+      }
+    }
+  }
+}

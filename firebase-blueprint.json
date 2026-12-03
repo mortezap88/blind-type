@@ -1,0 +1,225 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private typing profile and aggregate metrics for an authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name from Google profile.",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "User avatar URL from Google profile.",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "totalCharsTyped": {
+          "type": "integer",
+          "description": "Total characters typed across all sessions."
+        },
+        "totalErrors": {
+          "type": "integer",
+          "description": "Total keystroke errors recorded."
+        },
+        "totalSessions": {
+          "type": "integer",
+          "description": "Total completed typing drills."
+        },
+        "bestWpm": {
+          "type": "number",
+          "description": "Highest WPM achieved across completed drills."
+        },
+        "settings": {
+          "type": "object",
+          "description": "User practice preferences (generatorMode, drillLength, errorMode, soundEnabled, theme, includePunctuation, includeNumbersSymbols)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "photoURL",
+        "totalCharsTyped",
+        "totalErrors",
+        "totalSessions",
+        "bestWpm",
+        "settings",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "KeyTelemetryMap": {
+      "title": "KeyTelemetryMap",
+      "description": "Separate per-key competency records stored as a native map keyed by character.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "records": {
+          "type": "object",
+          "description": "Map of key character to its KeyRecord telemetry object."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when telemetry doc was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when telemetry doc was last updated."
+        }
+      },
+      "required": ["uid", "records", "createdAt", "updatedAt"]
+    },
+    "TransitionTelemetryMap": {
+      "title": "TransitionTelemetryMap",
+      "description": "Separate per-transition (from->to bigram) competency records stored as a native map.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "records": {
+          "type": "object",
+          "description": "Map of bigram key (e.g., p>y) to its TransitionRecord telemetry object."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when transition telemetry doc was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when transition telemetry doc was last updated."
+        }
+      },
+      "required": ["uid", "records", "createdAt", "updatedAt"]
+    },
+    "DrillSession": {
+      "title": "DrillSession",
+      "description": "Individual completed typing drill summary and target metadata.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "text": {
+          "type": "string",
+          "description": "Exact prompt text typed in this drill.",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "wpm": {
+          "type": "number",
+          "description": "Net words per minute."
+        },
+        "rawWpm": {
+          "type": "number",
+          "description": "Raw words per minute."
+        },
+        "accuracy": {
+          "type": "number",
+          "description": "Accuracy percentage from 0 to 100."
+        },
+        "durationMs": {
+          "type": "integer",
+          "description": "Elapsed typing duration in milliseconds."
+        },
+        "charCount": {
+          "type": "integer",
+          "description": "Total target characters in prompt."
+        },
+        "errorCount": {
+          "type": "integer",
+          "description": "Number of incorrect keystrokes during the drill."
+        },
+        "mode": {
+          "type": "string",
+          "description": "Drill generator mode used.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "targetKeys": {
+          "type": "array",
+          "description": "Keys specifically targeted by this drill."
+        },
+        "targetTransitions": {
+          "type": "array",
+          "description": "Bigram transitions specifically targeted by this drill."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when drill completed."
+        }
+      },
+      "required": [
+        "uid",
+        "text",
+        "wpm",
+        "rawWpm",
+        "accuracy",
+        "durationMs",
+        "charCount",
+        "errorCount",
+        "mode",
+        "targetKeys",
+        "targetTransitions",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-isolated user profile and aggregate typing statistics."
+    },
+    "/users/{userId}/telemetry/keys": {
+      "schema": { "$ref": "#/entities/KeyTelemetryMap" },
+      "description": "Per-key competency records map for the user."
+    },
+    "/users/{userId}/telemetry/transitions": {
+      "schema": { "$ref": "#/entities/TransitionTelemetryMap" },
+      "description": "Per-transition bigram competency records map for the user."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/DrillSession" },
+      "description": "Completed drill history entries for the user."
+    }
+  }
+}
